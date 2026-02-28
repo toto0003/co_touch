@@ -41,12 +41,11 @@ enum keymap_layers {
 // Special key codes for shorthand
 #define   ___ENG_   TO(_ENG_)
 #define   ___JPN_   TO(_JPN_)
-#define   ___T_L3   KC_ESC
 #define   ___T_L2   LT(_CMD_, KC_TAB)
 #define   ___T_L1   LT(_NUM_, KC_SPC)
 #define   ___T_R1   LT(_SYM_, KC_BSPC)
 #define   ___T_R2   SFT_T(KC_ENT)
-#define   ___T_R3   KC_ESC
+#define   ___T_R3   KC_LALT
 #define   ___COMM   CTL_T(KC_COMM)
 #define   ___DOT_   CTL_T(KC_DOT)
 #define   ___SENT   S(KC_ENT)       // Shift + Enter
@@ -84,7 +83,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
     KC_Q     , KC_V     , KC_S     , KC_F     , JP_COLN  ,                            JP_SCLN  , KC_U     , KC_I     , KC_R     , KC_K     ,
     KC_G     , KC_T     , ___COMM  , KC_E     , KC_O     ,                            KC_C     , KC_A     , ___DOT_  , KC_N     , KC_J     ,
     KC_B     , KC_L     , KC_M     , KC_H     , KC_W     ,                            KC_X     , KC_D     , KC_P     , KC_Y     , KC_Z     ,
-    ___ENG_  , _______  , _______  , ___T_L3  , ___T_L2  , ___T_L1  ,      ___T_R1  , ___T_R2  , ___T_R3  , _______  , _______  , ___JPN_
+    ___ENG_  , _______  , _______  , _______  , ___T_L2  , ___T_L1  ,      ___T_R1  , ___T_R2  , ___T_R3  , _______  , _______  , ___JPN_
   ),
 
   [_JPN_] = LAYOUT_universal(
@@ -98,7 +97,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
     JP_LABK  , JP_LBRC  , JP_LPRN  , JP_LCBR  , _______  ,                            JP_GRV   , JP_RCBR  , JP_RPRN  , JP_RBRC  , JP_RABK  ,
     _______  , _______  , ___COUT  , ___S_UP  , ___NEXT  ,                            JP_DQUO  , JP_HASH  , KC_QUES  , JP_PIPE  , JP_TILD  ,
     _______  , ___S_LT  , ___S_RT  , ___S_DN  , ___PREV  ,                            JP_QUOT  , JP_AMPR  , JP_CIRC  , JP_AT    , _______  ,
-    CT_PW1   , _______  , _______  , _______  , CT_TAB   , ___SRCH  ,      _______  , _______  , _______  , _______  , _______  , _______ 
+    CT_PW1   , _______  , _______  , _______  , KC_ESC   , ___SRCH  ,      _______  , _______  , _______  , _______  , _______  , _______ 
   ),
 
   [_NUM_] = LAYOUT_universal(
@@ -134,9 +133,6 @@ layer_state_t layer_state_set_user(layer_state_t state) {
   return state;
 }
 
-bool is_alt_tab_active = false;
-uint16_t alt_tab_timer = 0;
-
 bool process_record_user(uint16_t keycode, keyrecord_t *record) {
   switch (keycode) {
     case KC_ESC:
@@ -145,28 +141,6 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
         layer_on(_ENG_);
         tap_code16(KC_ESC);
         return false;
-      }
-      break;
-    case CT_TAB:
-      if (record->event.pressed) {
-        if (!is_alt_tab_active) {
-          is_alt_tab_active = true;
-          register_code(KC_LALT);
-        }
-        alt_tab_timer = timer_read();
-        register_code(KC_TAB);
-      } else {
-        unregister_code(KC_TAB);
-      }
-      break;
-    case KC_UP:
-    case KC_DOWN:
-    case KC_LEFT:
-    case KC_RGHT:
-      if (record->event.pressed) {
-        if (is_alt_tab_active) {
-          alt_tab_timer = timer_read();
-        }
       }
       break;
     case CT_PW1:
@@ -191,10 +165,4 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
 }
 
 void matrix_scan_user(void) {
-  if (is_alt_tab_active) {
-    if (timer_elapsed(alt_tab_timer) > 1000) {
-      unregister_code(KC_LALT);
-      is_alt_tab_active = false;
-    }
-  }
 }
