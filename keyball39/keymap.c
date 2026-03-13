@@ -49,27 +49,23 @@ enum keymap_layers {
 #define   ___COMM   CTL_T(KC_COMM)
 #define   ___DOT_   CTL_T(KC_DOT)
 #define   ___SENT   S(KC_ENT)       // Shift + Enter
-#define   ___AENT   A(KC_ENT)       // ALT + Enter
-#define   ___INCR   C(KC_A)         // 加算
+#define   ___CENT   C(KC_ENT)       // Ctrl + Enter
+#define   ___INCR   C(KC_S)         // 加算
 #define   ___DECR   C(KC_X)         // 減算
 #define   ___CUT_   C(KC_X)         // 切り取り
 #define   ___COPY   C(KC_C)         // コピー
 #define   ___PSTE   C(KC_V)         // 貼り付け
 #define   ___COUT   C(KC_SLSH)      // コメントアウト
-#define   ___CPDR   A(KC_X)         // コピーダイレクト
-#define   ___CPCM   A(KC_C)         // コピー定型文
-#define   ___CPHS   A(KC_V)         // コピー履歴
-#define   ___SRCH   A(KC_SPC)       // 全検索
+#define   ___CPHS   C(S(KC_X))      // コピー履歴
+#define   ___CPCM   C(S(KC_C))      // コピー定型文
+#define   ___CPDR   C(S(KC_V))      // コピーダイレクト
 #define   ___NEXT   C(KC_PGUP)      // 次のタブ
 #define   ___PREV   C(KC_PGDN)      // 前のタブ
 #define   ___UNDO   C(KC_Z)         // Undo
-#define   ___REDO   C(S(KC_Z))      // Redo
-#define   ___ALL_   C(KC_A)         // 全選択
 #define   ___S_UP   S(KC_UP)        // Shift + ↑
 #define   ___S_DN   S(KC_DOWN)      // Shift + ↓
 #define   ___S_LT   S(KC_LEFT)      // Shift + ←
 #define   ___S_RT   S(KC_RGHT)      // Shift + →
-#define   ___NEW_   C(KC_N)         // 新規作成
 #define   ___CLSE   C(KC_W)         // 閉じる
 #define   ___SAVE   C(KC_S)         // 保存
 #define   ___FIND   C(KC_F)         // 検索
@@ -97,7 +93,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
     JP_LABK  , JP_LBRC  , JP_LPRN  , JP_LCBR  , _______  ,                            JP_GRV   , JP_RCBR  , JP_RPRN  , JP_RBRC  , JP_RABK  ,
     _______  , _______  , ___COUT  , ___S_UP  , ___NEXT  ,                            JP_DQUO  , JP_HASH  , KC_QUES  , JP_PIPE  , JP_TILD  ,
     _______  , ___S_LT  , ___S_RT  , ___S_DN  , ___PREV  ,                            JP_QUOT  , JP_AMPR  , JP_CIRC  , JP_AT    , _______  ,
-    CT_PW1   , _______  , _______  , _______  , KC_ESC   , ___SRCH  ,      _______  , _______  , _______  , _______  , _______  , _______ 
+    CT_PW1   , _______  , _______  , _______  , KC_ESC   , ___LOCK  ,      _______  , _______  , _______  , _______  , _______  , _______ 
   ),
 
   [_NUM_] = LAYOUT_universal(
@@ -108,26 +104,27 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
   ),
 
   [_CMD_] = LAYOUT_universal(
-    ___EXPL  , ___CLSE  , ___SAVE  , ___FIND  , ___LOCK  ,                            _______  , KC_F4    , KC_F5    , KC_F6    , KC_F7    ,
+    ___EXPL  , ___CLSE  , ___SAVE  , ___FIND  , _______  ,                            ___CPDR  , KC_F4    , KC_F5    , KC_F6    , KC_F7    ,
     KC_BTN2  , KC_APP   , KC_BTN1  , KC_UP    , KC_PGUP  ,                            KC_F8    , KC_F9    , KC_F1    , KC_F2    , KC_F3    ,
     ___UNDO  , KC_LEFT  , KC_RGHT  , KC_DOWN  , KC_PGDN  ,                            ___CPHS  , ___CUT_  , ___PSTE  , ___COPY  , ___CPCM  ,
-    _______  , _______  , _______  , _______  , _______  , _______  ,      KC_DEL   , ___AENT  , ___SENT  , _______  , _______  , CT_PW2 
+    _______  , _______  , _______  , _______  , _______  , _______  ,      KC_DEL   , ___CENT  , ___SENT  , _______  , _______  , CT_PW2 
   ),
 };
 // clang-format on
 
+static uint8_t base_layer = _ENG_;
+
 layer_state_t layer_state_set_user(layer_state_t state) {
   keyball_set_scroll_mode(get_highest_layer(state) == _SYM_);
 
-  switch (get_highest_layer(state)) {
-    case _ENG_:
-      tap_code16(KC_LNG2);
-      break;
-    case _JPN_:
-      tap_code16(KC_LNG1);
-      break;
-    default:
-      break;
+  uint8_t highest = get_highest_layer(state);
+
+  if (highest == _ENG_ && base_layer != _ENG_) {
+    base_layer = _ENG_;
+    tap_code16(KC_LNG2);
+  } else if (highest == _JPN_ && base_layer != _JPN_) {
+    base_layer = _JPN_;
+    tap_code16(KC_LNG1);
   }
 
   return state;
@@ -137,6 +134,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
   switch (keycode) {
     case KC_ESC:
       if (record->event.pressed) {
+        base_layer = _ENG_;
         layer_off(_JPN_);
         layer_on(_ENG_);
         tap_code16(KC_ESC);
@@ -164,5 +162,3 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
   return true;
 }
 
-void matrix_scan_user(void) {
-}
