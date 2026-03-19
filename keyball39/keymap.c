@@ -66,6 +66,7 @@ enum keymap_layers {
 #define   ___S_DN   S(KC_DOWN)      // Shift + ↓
 #define   ___S_LT   S(KC_LEFT)      // Shift + ←
 #define   ___S_RT   S(KC_RGHT)      // Shift + →
+#define   ___S_TB   S(KC_TAB)       // Shift + Tab
 #define   ___CLSE   C(KC_W)         // 閉じる
 #define   ___SAVE   C(KC_S)         // 保存
 #define   ___FIND   C(KC_F)         // 検索
@@ -93,7 +94,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
     JP_LABK  , JP_LBRC  , JP_LPRN  , JP_LCBR  , _______  ,                            JP_GRV   , JP_RCBR  , JP_RPRN  , JP_RBRC  , JP_RABK  ,
     _______  , _______  , ___COUT  , ___S_UP  , ___NEXT  ,                            JP_DQUO  , JP_HASH  , KC_QUES  , JP_PIPE  , JP_TILD  ,
     _______  , ___S_LT  , ___S_RT  , ___S_DN  , ___PREV  ,                            JP_QUOT  , JP_AMPR  , JP_CIRC  , JP_AT    , _______  ,
-    CT_PW1   , _______  , _______  , _______  , KC_ESC   , ___LOCK  ,      _______  , _______  , _______  , _______  , _______  , _______
+    CT_PW1   , _______  , _______  , _______  , KC_ESC   , ___S_TB  ,      _______  , _______  , _______  , _______  , _______  , _______
   ),
 
   [_NUM_] = LAYOUT_universal(
@@ -104,7 +105,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
   ),
 
   [_CMD_] = LAYOUT_universal(
-    ___EXPL  , ___CLSE  , ___SAVE  , ___FIND  , _______  ,                            ___CPDR  , KC_F4    , KC_F5    , KC_F6    , KC_F7    ,
+    ___EXPL  , ___CLSE  , ___SAVE  , ___FIND  , ___LOCK  ,                            ___CPDR  , KC_F4    , KC_F5    , KC_F6    , KC_F7    ,
     KC_BTN2  , KC_APP   , KC_BTN1  , KC_UP    , KC_PGUP  ,                            KC_F8    , KC_F9    , KC_F1    , KC_F2    , KC_F3    ,
     ___UNDO  , KC_LEFT  , KC_RGHT  , KC_DOWN  , KC_PGDN  ,                            ___CPHS  , ___CUT_  , ___PSTE  , ___COPY  , ___CPCM  ,
     _______  , _______  , _______  , _______  , _______  , _______  ,      KC_DEL   , ___CENT  , ___SENT  , _______  , _______  , CT_PW2 
