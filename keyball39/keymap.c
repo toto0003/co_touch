@@ -93,7 +93,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
     JP_LABK  , JP_LBRC  , JP_LPRN  , JP_LCBR  , _______  ,                            JP_GRV   , JP_RCBR  , JP_RPRN  , JP_RBRC  , JP_RABK  ,
     _______  , _______  , ___COUT  , ___S_UP  , ___NEXT  ,                            JP_DQUO  , JP_HASH  , KC_QUES  , JP_PIPE  , JP_TILD  ,
     _______  , ___S_LT  , ___S_RT  , ___S_DN  , ___PREV  ,                            JP_QUOT  , JP_AMPR  , JP_CIRC  , JP_AT    , _______  ,
-    CT_PW1   , _______  , _______  , _______  , KC_ESC   , ___LOCK  ,      _______  , _______  , _______  , _______  , _______  , _______ 
+    CT_PW1   , _______  , _______  , _______  , KC_ESC   , ___LOCK  ,      _______  , _______  , _______  , _______  , _______  , _______
   ),
 
   [_NUM_] = LAYOUT_universal(
@@ -113,6 +113,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
 // clang-format on
 
 static uint8_t base_layer = _ENG_;
+static uint8_t pending_ime = 0; // 0=なし, 1=LNG2(英), 2=LNG1(日)
 
 layer_state_t layer_state_set_user(layer_state_t state) {
   keyball_set_scroll_mode(get_highest_layer(state) == _SYM_);
@@ -121,13 +122,23 @@ layer_state_t layer_state_set_user(layer_state_t state) {
 
   if (highest == _ENG_ && base_layer != _ENG_) {
     base_layer = _ENG_;
-    tap_code16(KC_LNG2);
+    pending_ime = 1;
   } else if (highest == _JPN_ && base_layer != _JPN_) {
     base_layer = _JPN_;
-    tap_code16(KC_LNG1);
+    pending_ime = 2;
   }
 
   return state;
+}
+
+void matrix_scan_user(void) {
+  if (pending_ime == 1) {
+    tap_code16(KC_LNG2);
+    pending_ime = 0;
+  } else if (pending_ime == 2) {
+    tap_code16(KC_LNG1);
+    pending_ime = 0;
+  }
 }
 
 bool process_record_user(uint16_t keycode, keyrecord_t *record) {
@@ -135,8 +146,10 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
     case KC_ESC:
       if (record->event.pressed) {
         base_layer = _ENG_;
+        pending_ime = 0;
         layer_off(_JPN_);
         layer_on(_ENG_);
+        tap_code16(KC_LNG2);
         tap_code16(KC_ESC);
         return false;
       }
