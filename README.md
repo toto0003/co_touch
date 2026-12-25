@@ -56,7 +56,7 @@
 # リポジトリのクローン
 git clone https://github.com/Yowkees/keyball.git keyball
 git clone https://github.com/qmk/qmk_firmware.git --depth 1 --recurse-submodules --shallow-submodules -b 0.22.14 qmk
-git clone https://github.com/keeeen-ta/co_touch.git co_touch
+git clone https://github.com/toto0003/co_touch.git co_touch
 
 # Python環境
 uv venv
