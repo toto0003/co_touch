@@ -52,6 +52,8 @@ enum custom_keycodes {
   CT_TAB,
   CT_PW1,
   CT_PW2,
+  CT_MAC,
+  CT_WIN,
 };
 
 bool process_cotouch( uint16_t, keyrecord_t * );

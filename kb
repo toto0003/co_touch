@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""Keyball39 のビルドと macOS からの書き込み。"""
+
+import argparse
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parent
+WORKSPACE = ROOT.parent
+QMK = WORKSPACE / "qmk"
+VENV = WORKSPACE / ".venv"
+
+
+def keymap_links(keyball):
+    return [
+        (keyball / "keyball39/keymaps/co_touch", ROOT / "keyball39"),
+        (keyball / "lib/co_touch", ROOT / "lib"),
+    ]
+
+
+def setup():
+    keyball = WORKSPACE / "keyball/qmk_firmware/keyboards/keyball"
+    links = [
+        (QMK / "keyboards/keyball", keyball),
+        *keymap_links(keyball),
+        (WORKSPACE / "kb", ROOT / "kb"),
+        (VENV / "bin/kb", ROOT / "kb"),
+    ]
+    # 既存のファイルや別のキーマップを上書きしないよう、先に全件確認する。
+    for link, source in links:
+        if not source.exists() or not link.parent.is_dir():
+            sys.exit(f"{link} の作成に必要なファイルがありません。初回セットアップを確認してください。")
+        if (link.exists() or link.is_symlink()) and link.resolve() != source.resolve():
+            sys.exit(f"{link} は使用中です。変更せずに終了します。")
+
+    for link, source in links:
+        if not link.exists():
+            link.symlink_to(os.path.relpath(source, link.parent))
+    print(f"セットアップ完了  {WORKSPACE}/kb")
+
+
+def build():
+    for link, source in keymap_links(QMK / "keyboards/keyball"):
+        if link.resolve() != source:
+            sys.exit(f"{link} のリンク先を確認し、必要なら ./kb setup を実行してください。")
+    if not (VENV / "bin/qmk").is_file():
+        sys.exit("QMK CLI がありません。README の初回セットアップを確認してください。")
+
+    env = dict(os.environ, VIRTUAL_ENV=str(VENV), PATH=f"{VENV}/bin:{os.environ['PATH']}")
+    make = shutil.which("gmake") or "make"
+    subprocess.run(
+        [make, "-j4", "SKIP_GIT=yes", "EXTRAFLAGS=", "keyball/keyball39:co_touch"],
+        cwd=QMK, env=env, check=True,
+    )
+    firmware = QMK / "keyball_keyball39_co_touch.hex"
+    if not firmware.is_file() or not firmware.stat().st_size:
+        sys.exit("HEX が生成されませんでした。")
+    print(f"生成物  {firmware}", flush=True)
+    return firmware
+
+
+def devices(name):
+    # 同名デバイスが複数あっても、ポートを別の USB 機器と取り違えないようにする。
+    tree = subprocess.check_output(
+        ["ioreg", "-r", "-n", name, "-l", "-w0"], text=True, errors="replace"
+    )
+    for device in re.split(r"^\+-o ", tree, flags=re.M):
+        match = re.match(re.escape(name) + r"@([0-9a-fA-F]+)\s+<class IOUSBHostDevice,", device)
+        if match:
+            yield match[1], device
+
+
+def keyboard_location():
+    locations = [loc for loc, _ in devices("Keyball39")]
+    if len(locations) != 1:
+        sys.exit("Keyball39 を1台だけ通常モードで接続してから実行してください。")
+    return locations[0]
+
+
+def wait_for_port(location):
+    print("USB 接続側のリセットボタンを素早く2回押してください（180秒以内）。", flush=True)
+    deadline = time.monotonic() + 180
+    while time.monotonic() < deadline:
+        for loc, device in devices("Arduino Leonardo"):
+            if loc != location:
+                continue
+            ports = re.findall(r'"IOCalloutDevice" = "(/dev/cu\.usbmodem[\w.-]+)"', device)
+            if len(ports) == 1 and Path(ports[0]).is_char_device():
+                return ports[0]
+        time.sleep(0.15)
+    sys.exit("同じ USB ポートにブートローダーが見つかりません。書き込みを中止しました。")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=["setup", "build", "check", "flash"],
+                        help="リンク作成 / ビルド / USB 接続確認 / ビルドして書き込み")
+    if len(sys.argv) == 1:
+        parser.print_help()
+        return
+    args = parser.parse_args()
+    if args.action == "setup":
+        setup()
+        return
+    if args.action == "build":
+        build()
+        return
+
+    if sys.platform != "darwin" or not shutil.which("avrdude"):
+        sys.exit("接続確認と書き込みには macOS と avrdude が必要です。")
+    location = keyboard_location()
+    print(f"Keyball39 を検出しました（USB {location}）。", flush=True)
+    if args.action == "check":
+        return
+
+    firmware = build()
+    image = firmware.read_bytes()
+    port = wait_for_port(location)
+    if firmware.read_bytes() != image:
+        sys.exit("待機中に HEX が変更されたため、書き込みを中止しました。")
+    subprocess.run(
+        ["avrdude", "-p", "atmega32u4", "-c", "avr109", "-P", port,
+         "-b", "57600", "-D", "-U", f"flash:w:{firmware}:i"],
+        check=True,
+    )
+    print("書き込みと検証が完了しました。")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, subprocess.CalledProcessError) as error:
+        sys.exit(str(error))
+    except KeyboardInterrupt:
+        sys.exit(130)

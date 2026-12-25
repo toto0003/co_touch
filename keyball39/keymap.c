@@ -19,6 +19,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include QMK_KEYBOARD_H
 
 #include "quantum.h"
+#include "keymap_introspection.h"
 #include "keymap_japanese.h"
 #include "sendstring_japanese.h"
 #include "lib/co_touch/co_touch.h"
@@ -100,7 +101,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
   [_NUM_] = LAYOUT_universal(
     _______  , JP_SLSH  , JP_ASTR  , _______  , _______  ,                            _______  , KC_4     , KC_5     , KC_6     , KC_7     ,
     JP_BSLS  , JP_EQL   , JP_EXLM  , JP_PLUS  , _______  ,                            KC_8     , KC_9     , KC_1     , KC_2     , KC_3     ,
-    _______  , JP_PERC  , JP_DLR   , JP_MINS  , JP_UNDS  ,                            _______  , _______  , _______  , _______  , _______  ,
+    _______  , JP_PERC  , JP_DLR   , JP_MINS  , JP_UNDS  ,                            CT_MAC   , _______  , _______  , _______  , CT_WIN   ,
     _______  , _______  , _______  , _______  , _______  , _______  ,     ___INCR   , KC_0     , ___DECR  , _______  , _______  , _______
   ),
 
@@ -112,6 +113,42 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
   ),
 };
 // clang-format on
+
+// USB 接続側のユーザー EEPROM に保存する。初期値 0 は Mac。
+static bool windows_mode;
+
+void keyboard_post_init_user(void) {
+  windows_mode = eeconfig_read_user() == 1;
+}
+
+// QMK が長押しやキーリピートを処理する前に、OS ごとの差分だけを置き換える。
+uint16_t keymap_key_to_keycode(uint8_t layer, keypos_t key) {
+  uint16_t code = keycode_at_keymap_location(layer, key.row, key.col);
+  // NUM の Ctrl+S / Ctrl+X は CMD の保存・切り取りとは別の操作。
+  if (windows_mode || layer == _NUM_) {
+    return code;
+  }
+
+  switch (code) {
+    case ___DOT_: return CMD_T(KC_DOT);
+    case ___EXPL: return G(KC_SPC);      // Spotlight
+    case ___LOCK: return C(G(KC_Q));     // 画面ロック
+    case ___NEXT: return C(S(KC_TAB));   // Ctrl+PageUp の位置
+    case ___PREV: return C(KC_TAB);      // Ctrl+PageDown の位置
+    case ___CUT_:
+    case ___COPY:
+    case ___PSTE:
+    case ___UNDO:
+    case ___CLSE:
+    case ___SAVE:
+    case ___FIND:
+    case ___COUT:
+    case ___CENT:
+      return G(QK_MODS_GET_BASIC_KEYCODE(code));
+    default:
+      return code;
+  }
+}
 
 static uint8_t base_layer = _ENG_;
 static uint8_t pending_ime = 0; // 0=なし, 1=LNG2(英), 2=LNG1(日)
@@ -144,6 +181,15 @@ void matrix_scan_user(void) {
 
 bool process_record_user(uint16_t keycode, keyrecord_t *record) {
   switch (keycode) {
+    case CT_MAC:
+    case CT_WIN:
+      if (record->event.pressed && windows_mode != (keycode == CT_WIN)) {
+        // 切り替え前に押していた修飾キーが残らないようにする。
+        clear_keyboard();
+        windows_mode = keycode == CT_WIN;
+        eeconfig_update_user(windows_mode);
+      }
+      return false;
     case KC_ESC:
       if (record->event.pressed) {
         base_layer = _ENG_;

@@ -6,7 +6,11 @@ Keyball39 用の QMK キーマップです。Vim での操作を意識した英�
 
 最下段の **英 / 日** で入力を切り替えます。長押し中は **Tab → CMD**、**Space → NUM**、**Backspace → SYM** に切り替わります。
 
+**Space 長押し＋Ｘで Mac（初期値）、＋Ｚで Windows** を選びます。ＸとＺは右手下段の両端です。選択は USB 接続側に保存され、電源を切っても残ります。
+
 ## キー配列
+
+表は Windows モードの配列です。Mac で変わるキーは各表の下に記載しています。
 
 最下段は親指キーです。右トラックボール構成では「替」の位置にキーがありません。
 
@@ -23,7 +27,7 @@ Keyball39 用の QMK キーマップです。Vim での操作を意識した英�
 | Ｂ | Ｌ | Ｍ | Ｈ | Ｗ |    | Ｘ | Ｄ | Ｐ | Ｙ | Ｚ |
 | 英 |    |    | 制 | 空 |    | 削 | 改 | 替 |    | 日 |
 
-Enter の長押しは Shift、英語配列の `,` と `.` の長押しは Ctrl です。英字は 250 ms の長押しで大文字になります。
+長押しで Enter は Shift、`,` は Ctrl、`.` は **Mac では ⌘、Windows では Ctrl** になります。英字は 250 ms の長押しで大文字になります。
 
 ### JPN · 日本語（単打）
 
@@ -58,7 +62,7 @@ Enter の長押しは Shift、英語配列の `,` と `.` の長押しは Ctrl �
 | ▽ | ⇧← | ⇧→ | ⇧↓ | ⌃降 |    | ＇ | ＆ | ＾ | ＠ | ▽ |
 | — |    |    | 取 | ⇧制 |    | ▽ | ▽ | ▽ |    | ▽ |
 
-SYM が最上位の間はトラックボールでスクロールできます。
+トラックボールでスクロールできます。Mac では ⌃／ → ⌘／、⌃昇 → ⌃⇧Tab、⌃降 → ⌃Tab です。
 
 ### NUM · Space 長押し
 
@@ -66,7 +70,7 @@ SYM が最上位の間はトラックボールでスクロールできます。
 |:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|
 | ▽ | ／ | ＊ | ▽ | ▽ |    | ▽ | ４ | ５ | ６ | ７ |
 | ＼ | ＝ | ！ | ＋ | ▽ |    | ８ | ９ | １ | ２ | ３ |
-| ▽ | ％ | ＄ | － | ＿ |    | ▽ | ▽ | ▽ | ▽ | ▽ |
+| ▽ | ％ | ＄ | － | ＿ |    | Mac | ▽ | ▽ | ▽ | Win |
 | ▽ |    |    | ▽ | ▽ |    | ⌃Ｓ | ０ | ⌃Ｘ |    | ▽ |
 
 ### CMD · Tab 長押し
@@ -78,7 +82,10 @@ SYM が最上位の間はトラックボールでスクロールできます。
 | ⌃Ｚ | ← | → | ↓ | 降 |    | ⌃⇧Ｘ | ⌃Ｘ | ⌃Ｖ | ⌃Ｃ | ⌃⇧Ｃ |
 | ▽ |    |    | ▽ | ▽ |    | 消 | ⌃改 | ⇧改 |    | — |
 
-左上段の GUI+L は Windows の画面ロック用です。CMD はレイヤー名です。macOS でも表の Ctrl は Ctrl として送信されます。Ctrl+Shift+X/C/V はそれぞれ履歴・定型文・ダイレクト用の割り当てで、実際の動作は接続先の設定に依存します。
+Mac では次のキーが変わります。
+
+- ⌃Ｗ／Ｓ／Ｆ／Ｚ／Ｘ／Ｖ／Ｃ／改 は ⌘ との組み合わせ。⌃⇧Ｘ／Ｃ／Ｖ は両モード共通。
+- ◆Ｅ → ⌘Space（Spotlight）、◆Ｌ → ⌃⌘Ｑ（画面ロック）。
 
 ### IME の切り替え
 
@@ -88,13 +95,26 @@ SYM が最上位の間はトラックボールでスクロールできます。
 
 レイヤーやショートカットは [keymap.c](keyball39/keymap.c)、長押しの設定は [config.h](keyball39/config.h) で変更できます。
 
-## macOS でのビルド
+## macOS でのビルドと書き込み
 
-Apple Silicon で HEX 生成まで確認しています。実機への書き込みと動作確認は未実施です。
+初回セットアップ後は、`~/Projects/keyboards` と `co_touch` のどちらでも実行できます。
+
+```bash
+cd ~/Projects/keyboards
+./kb build   # ビルドのみ
+./kb check   # Keyball39 の USB 接続を確認
+./kb flash   # ビルドして書き込み・検証
+```
+
+`source ~/Projects/keyboards/.venv/bin/activate` を実行したターミナルでは、どこからでも `kb build`、`kb check`、`kb flash` が使えます。
+
+`flash` は Keyball39 を1台接続した状態で実行し、案内が出てから USB 接続側のリセットボタンを素早く2回押します。同じ USB ポートで Arduino Leonardo として起動した基板に書き込みます。完了までケーブルを抜かないでください。
+
+生成物は `~/Projects/keyboards/qmk/keyball_keyball39_co_touch.hex` です。両モードとも同じファイルを使います。
 
 ### 初回セットアップ
 
-Git、uv、Python 3.9、GNU Make、AVR 用の GCC・binutils・avr-libc を用意します。確認環境は Python 3.9.6、avr-gcc 8.5.0 です。以下は新規環境向けです。既に取得済みのディレクトリや作成済みのリンクは再作成不要です。
+Git、uv、Python 3.9、GNU Make、AVR 用の GCC・binutils・avr-libc を用意します。書き込みと接続確認には avrdude も必要です。確認環境は Python 3.9.6、avr-gcc 8.5.0 です。以下は新規環境向けです。既に取得済みのディレクトリや作成済みのリンクは再作成不要です。
 
 ```bash
 mkdir -p ~/Projects/keyboards
@@ -109,21 +129,5 @@ uv venv --python 3.9
 source .venv/bin/activate
 uv pip install 'qmk==1.1.5' 'milc<1.9' 'setuptools<81' -r qmk/requirements.txt
 
-kb="$PWD/keyball/qmk_firmware/keyboards/keyball"
-ln -s "$kb" qmk/keyboards/keyball
-ln -s "$PWD/co_touch/keyball39" "$kb/keyball39/keymaps/co_touch"
-ln -s "$PWD/co_touch/lib" "$kb/lib/co_touch"
+./co_touch/kb setup  # QMK と kb のリンクを作成
 ```
-
-### ビルド
-
-`co_touch` 内で編集したファイルはリンク経由でビルドに反映されます。以下の `make` は GNU Make です。環境によっては `gmake` に置き換えてください。
-
-```bash
-cd ~/Projects/keyboards
-source .venv/bin/activate
-cd qmk
-make -j4 SKIP_GIT=yes keyball/keyball39:co_touch
-```
-
-生成物は `~/Projects/keyboards/qmk/keyball_keyball39_co_touch.hex` です。このコマンドでは実機への書き込みは行いません。
