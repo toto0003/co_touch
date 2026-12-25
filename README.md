@@ -131,3 +131,21 @@ uv pip install 'qmk==1.1.5' 'milc<1.9' 'setuptools<81' -r qmk/requirements.txt
 
 ./co_touch/kb setup  # QMK と kb のリンクを作成
 ```
+
+## かな入力の回帰テスト
+
+初回セットアップで取得した QMK のヘッダーと、UndefinedBehaviorSanitizer に対応するホスト用 C コンパイラ（macOS では `cc`）を使います。`co_touch` から実行します。
+
+```bash
+python3 tests/test_kana.py -v
+```
+
+`lib/co_touch.c` をホストで実行し、押下と解放に対して送るキー列を確認します。かな入力の全30位置の単打とかなシフト、2〜4キーが重なるときの出力順、拗音・外来音の同時打鍵、濁音・半濁音、全17件の定型文を検証します。実機の QMK レイヤー遷移、USB レポート、IME の変換結果は実機確認の対象です。
+
+次のコマンドでは、未修正の既知の問題を再現できます。修正前は失敗することが期待されます。
+
+```bash
+python3 tests/test_kana.py -v KnownIssues
+```
+
+カーソル移動のケースでは、かな入力処理に `KC_LEFT` を直接渡して前置状態を検証します。実際の配列で CMD に切り替えて移動し、JPN に戻る経路は別途確認します。修正後は、通過するようになったケースを `KnownIssues` から `KanaTests` に移し、通常実行に含めます。
