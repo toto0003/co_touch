@@ -50,10 +50,10 @@ enum custom_keycodes {
   CT_28,
   CT_29,
   CT_TAB,
-  CT_PW1,
-  CT_PW2,
   CT_MAC,
   CT_WIN,
 };
 
-bool process_cotouch( uint16_t, keyrecord_t * );
+bool process_cotouch( uint16_t keycode, keyrecord_t *record, bool japanese_active );
+void cotouch_before_edit( void );
+void cotouch_end_input( void );

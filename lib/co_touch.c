@@ -143,9 +143,15 @@ const PROGMEM TEXT TEXT_TABLE[] = {
 };
 
 #define BUFFER_SIZE 4
-static uint16_t buffer[BUFFER_SIZE];
+typedef struct {
+  uint16_t keycode;
+  bool shifted;
+} kana_press_t;
+
+static kana_press_t buffer[BUFFER_SIZE];
 static uint8_t  buffer_cnt = 0;
 static uint8_t  shift_count = 0;
+static uint32_t held_kana = 0;
 
 static uint16_t status = 0;
 void set_status( const uint16_t bitcode, const bool onoff ) {
@@ -164,7 +170,7 @@ bool get_status( const uint16_t bitcode ) {
 void print_status( void ) {
   dprintf( "========\n" );
   for ( int i = 0; i < buffer_cnt; i++ ) {
-    dprintf( "buffer[%d]   = %2d\n", i, buffer[i] );
+    dprintf( "buffer[%d]   = %2d (shifted=%d)\n", i, buffer[i].keycode, buffer[i].shifted );
   }
   uint16_t mask = 1U;
   dprintf( "LS RS DK HN -- -- -- -- \n" );
@@ -192,12 +198,8 @@ bool is_left_key( uint16_t keycode ) {
 // バッファから先頭文字を削除する
 void compress_buffer( void ) {
   if ( buffer_cnt == 0 ) return;
-  for ( int j = 0; j < BUFFER_SIZE; j++ ) {
-    if ( j + 1 < BUFFER_SIZE ) {
-      buffer[j] = buffer[j + 1];
-    } else {
-      buffer[j] = XXXXXXX;
-    }
+  for ( int j = 1; j < buffer_cnt; j++ ) {
+    buffer[j - 1] = buffer[j];
   }
   buffer_cnt--;
 }
@@ -248,7 +250,7 @@ bool dakuon( uint16_t kana[KANA_MAX] ) {
   return false;
 }
 
-void combine_kana( uint16_t kana_0[2][KANA_MAX], uint16_t kana_1[2][KANA_MAX] ) {
+bool combine_kana( uint16_t kana_0[2][KANA_MAX], uint16_t kana_1[2][KANA_MAX] ) {
   dprintf( "combine_kana() called.\n" );
   uint16_t comb[2][KANA_MAX];
   for ( int i = 0; i < 2; i++ ) {
@@ -260,20 +262,19 @@ void combine_kana( uint16_t kana_0[2][KANA_MAX], uint16_t kana_1[2][KANA_MAX] ) 
           tap_keycodes( kana_0[i] );
           tap_code16( KC_X );
           tap_keycodes( kana_1[j] );
-          return;
+          return true;
         } else if ( is_match( kana_0[i], comb[1] ) && is_match( kana_1[j], comb[0] ) ) {
           dakuon( kana_1[j] );
           tap_keycodes( kana_1[j] );
           tap_code16( KC_X );
           tap_keycodes( kana_0[i] );
-          return;
+          return true;
         }
       }
     }
   }
-  // コンボできなかったらバッファの先頭文字のみ出力する
-  tap_keycodes( kana_0[0] );
   dprintf( "combine_kana() finished.\n" );
+  return false;
 }
 
 // 固定文を送信する
@@ -301,59 +302,102 @@ void send_kana( void ) {
   dprintf( "send_kana() called.\n" );
   print_status();
   uint16_t kana_0[2][KANA_MAX];
-  memcpy_P( &kana_0, &KANA_TABLE[buffer[0] - CT_00], sizeof( kana_0 ) );
-  if ( buffer_cnt  > 1 ) {
+  kana_press_t first = buffer[0];
+  memcpy_P( &kana_0, &KANA_TABLE[first.keycode - CT_00], sizeof( kana_0 ) );
+  if ( buffer_cnt > 1 ) {
     // 同時打鍵
     uint16_t kana_1[2][KANA_MAX];
-    memcpy_P( &kana_1, &KANA_TABLE[buffer[1] - CT_00], sizeof( kana_1) );
-    combine_kana( kana_0, kana_1 );
+    bool shifted_in_combo = first.shifted || buffer[1].shifted;
+    memcpy_P( &kana_1, &KANA_TABLE[buffer[1].keycode - CT_00], sizeof( kana_1 ) );
+    if ( combine_kana( kana_0, kana_1 ) ) {
+      if ( shifted_in_combo ) shift_count++;
+      return;
+    }
+  }
+
+  if ( first.shifted ) {
+    // コンボ不成立時も押下時のシフトを反映する。
+    tap_keycodes( kana_0[1] );
+    shift_count++;
   } else {
-    if ( ( get_status( B_LSF ) && !is_left_key( buffer[0] ) ) ||
-         ( get_status( B_RSF ) &&  is_left_key( buffer[0] ) ) ) {
-      // シフト
+    // コンボ不成立時は単打と同じように、先頭の打鍵を変換する。
+    // 固定文
+    if ( send_text( first.keycode ) ) return;
+    if ( dakuon( kana_0[0] ) ) {
+      // 濁音
+      tap_keycodes( kana_0[0] );
+    } else if ( dakuon( kana_0[1] ) ) {
+      // 半濁音
       tap_keycodes( kana_0[1] );
-      shift_count++;
     } else {
-      // 固定文
-      if ( send_text( buffer[0] ) ) {
-        return;
-      }
-      if ( dakuon( kana_0[0] ) ) {
-        // 濁音
-        tap_keycodes( kana_0[0] );
-      } else if ( dakuon( kana_0[1] ) ) {
-        // 半濁音
-        tap_keycodes( kana_0[1] );
-      } else {
-        // 単打
-        tap_keycodes( kana_0[0] );
-      }
+      // 単打
+      tap_keycodes( kana_0[0] );
     }
   }
   print_status();
   dprintf( "send_kana() finished.\n" );
 }
 
-bool process_cotouch( uint16_t keycode, keyrecord_t *record ) {
+static void buffer_kana( uint16_t keycode ) {
+  bool shifted = get_status( is_left_key( keycode ) ? B_RSF : B_LSF );
+  // 満杯なら先頭から通常の変換を行い、次の打鍵の空きを作る。
+  if ( buffer_cnt == BUFFER_SIZE ) {
+    send_kana();
+  }
+  buffer[buffer_cnt++] = (kana_press_t){ .keycode = keycode, .shifted = shifted };
+}
+
+static void send_pending_kana( void ) {
+  while ( buffer_cnt > 0 ) {
+    send_kana();
+  }
+}
+
+void cotouch_before_edit( void ) {
+  // カーソル位置が変わる前に、入力待ちのかなを元の位置に送る。
+  send_pending_kana();
+  set_status( B_DAK | B_HAN, false );
+}
+
+void cotouch_end_input( void ) {
+  send_pending_kana();
+  held_kana = 0;
+  status = 0;
+  shift_count = 0;
+}
+
+bool process_cotouch( uint16_t keycode, keyrecord_t *record, bool japanese_active ) {
   dprintf( "process_cotouch() called.\n" );
   dprintf( "keycode = %d\n", keycode);
 
   // キーコード範囲チェック
   switch ( keycode ) {
-    case CT_00 ... CT_TAB:
+    case CT_00 ... CT_29:
       break;
     case KC_RGHT ... KC_UP:
+    case S(KC_RGHT) ... S(KC_UP):
+    case KC_PGUP:
+    case KC_PGDN:
+      if ( record->event.pressed ) cotouch_before_edit();
+      if ( japanese_active ) shift_count++;
+      return true;
     case KC_SPC:
     case KC_TAB:
-      shift_count++;
+      if ( japanese_active ) shift_count++;
       return true;
     default:
-      status = 0;
-      shift_count = 0;
+      if ( japanese_active ) {
+        status = 0;
+        shift_count = 0;
+      }
       return true;
   }
 
+  // 一時レイヤー中の解放も、JPN で受け付けた押下に対応づける。
+  uint32_t key_bit = UINT32_C(1) << (keycode - CT_00);
   if ( record->event.pressed ) {
+    if ( !japanese_active ) return false;
+    held_kana |= key_bit;
     dprintf( "record->event.pressed !\n" );
     // シフト設定
     if ( keycode == CT_LSF && !get_status( B_RSF ) ) {
@@ -361,32 +405,26 @@ bool process_cotouch( uint16_t keycode, keyrecord_t *record ) {
     } else if ( keycode == CT_RSF && !get_status( B_LSF ) ) {
       set_status( B_RSF, true );
     } else {
-      // バッファに追加
-      buffer[buffer_cnt] = keycode;
-      buffer_cnt++;
+      buffer_kana( keycode );
     }
     print_status();
   } else {
+    if ( !(held_kana & key_bit) ) return false;
+    held_kana &= ~key_bit;
     dprintf( "record->event.released !\n" );
-    // かな送信
-    while ( buffer_cnt > 0 ) {
-      print_status();
-      send_kana();
-    }
+    send_pending_kana();
     // シフト解除
     if ( keycode == CT_LSF ) {
       set_status( B_LSF, false );
       if ( ( shift_count == 0 ) && !get_status( B_RSF ) ) {
-        buffer[buffer_cnt] = keycode;
-        buffer_cnt++;
+        buffer_kana( keycode );
         send_kana();
       }
     }
     if ( keycode == CT_RSF ) {
       set_status( B_RSF, false );
       if ( ( shift_count == 0 ) && !get_status( B_LSF ) ) {
-        buffer[buffer_cnt] = keycode;
-        buffer_cnt++;
+        buffer_kana( keycode );
         send_kana();
       }
     }

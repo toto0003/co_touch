@@ -23,13 +23,6 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "keymap_japanese.h"
 #include "sendstring_japanese.h"
 #include "lib/co_touch/co_touch.h"
-#ifdef SECRET_PW1_BYTES
-static const char secret_pw1[] = { SECRET_PW1_BYTES };
-static const char secret_pw2[] = { SECRET_PW2_BYTES };
-#else
-static const char secret_pw1[] = "";
-static const char secret_pw2[] = "";
-#endif
 
 enum keymap_layers {
   _ENG_,
@@ -95,7 +88,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
     JP_LABK  , JP_LBRC  , JP_LPRN  , JP_LCBR  , _______  ,                            JP_GRV   , JP_RCBR  , JP_RPRN  , JP_RBRC  , JP_RABK  ,
     _______  , _______  , ___COUT  , ___S_UP  , ___NEXT  ,                            JP_DQUO  , JP_HASH  , KC_QUES  , JP_PIPE  , JP_TILD  ,
     _______  , ___S_LT  , ___S_RT  , ___S_DN  , ___PREV  ,                            JP_QUOT  , JP_AMPR  , JP_CIRC  , JP_AT    , _______  ,
-    CT_PW1   , _______  , _______  , _______  , KC_ESC   , ___S_TB  ,      _______  , _______  , _______  , _______  , _______  , _______
+    KC_NO    , _______  , _______  , _______  , KC_ESC   , ___S_TB  ,      _______  , _______  , _______  , _______  , _______  , _______
   ),
 
   [_NUM_] = LAYOUT_universal(
@@ -109,7 +102,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
     ___EXPL  , ___CLSE  , ___SAVE  , ___FIND  , ___LOCK  ,                            ___CPDR  , KC_F4    , KC_F5    , KC_F6    , KC_F7    ,
     KC_BTN2  , KC_APP   , KC_BTN1  , KC_UP    , KC_PGUP  ,                            KC_F8    , KC_F9    , KC_F1    , KC_F2    , KC_F3    ,
     ___UNDO  , KC_LEFT  , KC_RGHT  , KC_DOWN  , KC_PGDN  ,                            ___CPHS  , ___CUT_  , ___PSTE  , ___COPY  , ___CPCM  ,
-    _______  , _______  , _______  , _______  , _______  , _______  ,      KC_DEL   , ___CENT  , ___SENT  , _______  , _______  , CT_PW2 
+    _______  , _______  , _______  , _______  , _______  , _______  ,      KC_DEL   , ___CENT  , ___SENT  , _______  , _______  , KC_NO
   ),
 };
 // clang-format on
@@ -119,14 +112,20 @@ static bool windows_mode;
 
 void keyboard_post_init_user(void) {
   windows_mode = eeconfig_read_user() == 1;
+  set_auto_mouse_enable(false);
 }
 
 // QMK が長押しやキーリピートを処理する前に、OS ごとの差分だけを置き換える。
 uint16_t keymap_key_to_keycode(uint8_t layer, keypos_t key) {
   uint16_t code = keycode_at_keymap_location(layer, key.row, key.col);
-  // NUM の Ctrl+S / Ctrl+X は CMD の保存・切り取りとは別の操作。
-  if (windows_mode || layer == _NUM_) {
+  if (windows_mode) {
     return code;
+  }
+
+  // Mac の JIS 配列では Option+¥ でバックスラッシュを入力する。
+  // NUM の Ctrl+S / Ctrl+X は CMD の保存・切り取りとは別の操作。
+  if (layer == _NUM_) {
+    return code == JP_BSLS ? LOPT(JP_YEN) : code;
   }
 
   switch (code) {
@@ -151,36 +150,68 @@ uint16_t keymap_key_to_keycode(uint8_t layer, keypos_t key) {
 }
 
 static uint8_t base_layer = _ENG_;
-static uint8_t pending_ime = 0; // 0=なし, 1=LNG2(英), 2=LNG1(日)
+static uint16_t pending_ime = KC_NO;
+
+static void send_pending_ime(void) {
+  if (pending_ime != KC_NO) {
+    tap_code16(pending_ime);
+    pending_ime = KC_NO;
+  }
+}
 
 layer_state_t layer_state_set_user(layer_state_t state) {
   keyball_set_scroll_mode(get_highest_layer(state) == _SYM_);
 
   uint8_t highest = get_highest_layer(state);
 
+  if (layer_state_is(_JPN_) && !layer_state_cmp(state, _JPN_)) {
+    cotouch_end_input();
+  }
+
   if (highest == _ENG_ && base_layer != _ENG_) {
     base_layer = _ENG_;
-    pending_ime = 1;
+    pending_ime = KC_LNG2;
   } else if (highest == _JPN_ && base_layer != _JPN_) {
     base_layer = _JPN_;
-    pending_ime = 2;
+    pending_ime = KC_LNG1;
   }
 
   return state;
 }
 
 void matrix_scan_user(void) {
-  if (pending_ime == 1) {
-    tap_code16(KC_LNG2);
-    pending_ime = 0;
-  } else if (pending_ime == 2) {
-    tap_code16(KC_LNG1);
-    pending_ime = 0;
-  }
+  send_pending_ime();
 }
 
 bool process_record_user(uint16_t keycode, keyrecord_t *record) {
+  // 同じ走査で次のイベントが来ても、文字より先に IME を切り替える。
+  // Esc の押下では保留を取り消し、英語への切り替えを一度だけ送る。
+  if (keycode != KC_ESC || !record->event.pressed) {
+    send_pending_ime();
+  }
   switch (keycode) {
+    case ___ENG_:
+      return true;
+    case ___T_L2:
+    case ___T_L1:
+    case ___T_R1:
+      if (!record->tap.count) return true;
+      break;
+    case KC_DEL:
+    case ___UNDO:
+    case ___CUT_:
+    case ___PSTE:
+    case ___CPDR:
+    case ___CENT:
+    case ___SENT:
+    case G(KC_Z):
+    case G(KC_X):
+    case G(KC_V):
+    case G(KC_ENT):
+      if (record->event.pressed && get_highest_layer(layer_state) == _CMD_) {
+        cotouch_before_edit();
+      }
+      return true;
     case CT_MAC:
     case CT_WIN:
       if (record->event.pressed && windows_mode != (keycode == CT_WIN)) {
@@ -193,7 +224,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
     case KC_ESC:
       if (record->event.pressed) {
         base_layer = _ENG_;
-        pending_ime = 0;
+        pending_ime = KC_NO;
         layer_off(_JPN_);
         layer_on(_ENG_);
         tap_code16(KC_LNG2);
@@ -201,24 +232,8 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
         return false;
       }
       break;
-    case CT_PW1:
-      if (record->event.pressed && secret_pw1[0]) {
-        tap_code16(KC_LNG2);
-        send_string(secret_pw1);
-      }
-      return false;
-    case CT_PW2:
-      if (record->event.pressed && secret_pw2[0]) {
-        tap_code16(KC_LNG2);
-        send_string(secret_pw2);
-      }
-      return false;
   }
 
-  // こだち配列
-  if (get_highest_layer(layer_state) == _JPN_) {
-    return process_cotouch(keycode, record);
-  }
-  return true;
+  return process_cotouch(keycode, record, get_highest_layer(layer_state) == _JPN_);
 }
 
