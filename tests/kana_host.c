@@ -44,10 +44,36 @@ void send_string(const char *text) {
 
 int main(int argc, char **argv) {
     // Keymap mode exercises the real hooks with mocked QMK layer transitions.
-    bool keymap_mode = argc > 1 && strcmp(argv[1], "--keymap") == 0;
+    bool shortcuts_mode = argc > 1 && strcmp(argv[1], "--shortcuts") == 0;
+    bool keymap_mode = shortcuts_mode || (argc > 1 && strcmp(argv[1], "--keymap") == 0);
     bool japanese_active = true;
+    if (shortcuts_mode) keyboard_post_init_user();
     for (int i = keymap_mode ? 2 : 1; i < argc; i++) {
         const char *event = argv[i];
+        if (shortcuts_mode) {
+            uint16_t code;
+            if (strcmp(event + 1, "option") == 0) {
+                code = KC_LALT;
+            } else if (strcmp(event + 1, "shift") == 0) {
+                code = KC_LSFT;
+            } else if (strcmp(event + 1, "tab") == 0) {
+                code = LT(4, KC_TAB);
+            } else {
+                fprintf(stderr, "Expected option, shift, or tab shortcut event: %s\n", event);
+                return EXIT_FAILURE;
+            }
+            if (*event != '+' && *event != '-') {
+                fprintf(stderr, "Expected a +key/-key shortcut event: %s\n", event);
+                return EXIT_FAILURE;
+            }
+            keyrecord_t record = {.event = {.pressed = *event == '+'}};
+            bool passed = process_record_user(code, &record);
+            if (passed) {
+                if (record.event.pressed) register_code((uint8_t)code);
+                else unregister_code((uint8_t)code);
+            }
+            continue;
+        }
         if (strcmp(event, "overlay") == 0) {
             if (keymap_mode) layer_on(2);  // SYM
             japanese_active = false;

@@ -183,16 +183,15 @@ void print_status( void ) {
   dprintf( "========\n" );
 }
 
-bool is_left_key( uint16_t keycode ) {
+static uint16_t shift_for_kana( uint16_t keycode ) {
   switch ( keycode ) {
     case CT_00 ... CT_04:
     case CT_10 ... CT_14:
     case CT_20 ... CT_24:
-      return true;
+      return B_RSF;
     default:
-      break;
+      return B_LSF;
   }
-  return false;
 }
 
 // バッファから先頭文字を削除する
@@ -316,7 +315,7 @@ void send_kana( void ) {
   }
 
   if ( first.shifted ) {
-    // コンボ不成立時も押下時のシフトを反映する。
+    // コンボ不成立時もバッファに記録したシフトを反映する。
     tap_keycodes( kana_0[1] );
     shift_count++;
   } else {
@@ -339,12 +338,22 @@ void send_kana( void ) {
 }
 
 static void buffer_kana( uint16_t keycode ) {
-  bool shifted = get_status( is_left_key( keycode ) ? B_RSF : B_LSF );
+  bool shifted = get_status( shift_for_kana( keycode ) );
   // 満杯なら先頭から通常の変換を行い、次の打鍵の空きを作る。
   if ( buffer_cnt == BUFFER_SIZE ) {
     send_kana();
   }
   buffer[buffer_cnt++] = (kana_press_t){ .keycode = keycode, .shifted = shifted };
+}
+
+static void activate_kana_shift( uint16_t shift ) {
+  set_status( shift, true );
+  // かなキーが先に押されていても、出力前ならシフトを適用する。
+  for ( uint8_t i = 0; i < buffer_cnt; i++ ) {
+    if ( shift_for_kana( buffer[i].keycode ) == shift ) {
+      buffer[i].shifted = true;
+    }
+  }
 }
 
 static void send_pending_kana( void ) {
@@ -401,9 +410,9 @@ bool process_cotouch( uint16_t keycode, keyrecord_t *record, bool japanese_activ
     dprintf( "record->event.pressed !\n" );
     // シフト設定
     if ( keycode == CT_LSF && !get_status( B_RSF ) ) {
-      set_status( B_LSF, true );
+      activate_kana_shift( B_LSF );
     } else if ( keycode == CT_RSF && !get_status( B_LSF ) ) {
-      set_status( B_RSF, true );
+      activate_kana_shift( B_RSF );
     } else {
       buffer_kana( keycode );
     }

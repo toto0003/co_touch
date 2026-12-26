@@ -1,0 +1,6 @@
+model = "gpt-6.2-sol"
+model_reasoning_effort = "medium"
+review_model = "gpt-6.3-astra"
+
+[tui]
+status_line = ["model-with-reasoning", "current-dir", "thread-name", "five-hour-limit", "weekly-limit"]

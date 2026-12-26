@@ -109,9 +109,19 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
 
 // USB 接続側のユーザー EEPROM に保存する。初期値 0 は Mac。
 static bool windows_mode;
+static bool mac_option_held;
+static bool mac_app_switch_command_held;
+static bool mac_app_switch_tab_held;
+
+static void reset_mac_app_switch_state(void) {
+  mac_option_held = false;
+  mac_app_switch_command_held = false;
+  mac_app_switch_tab_held = false;
+}
 
 void keyboard_post_init_user(void) {
   windows_mode = eeconfig_read_user() == 1;
+  reset_mac_app_switch_state();
   set_auto_mouse_enable(false);
 }
 
@@ -184,6 +194,40 @@ void matrix_scan_user(void) {
 }
 
 bool process_record_user(uint16_t keycode, keyrecord_t *record) {
+  // Mac の Option+Tab は、アプリ切り替え中 Command を保持する。
+  // Option 単独や他の Option ショートカットはそのまま通す。
+  if (!windows_mode && keycode == KC_LALT) {
+    if (record->event.pressed) {
+      mac_option_held = true;
+    } else {
+      mac_option_held = false;
+      if (mac_app_switch_command_held) {
+        unregister_code(KC_LGUI);
+        mac_app_switch_command_held = false;
+        return false;
+      }
+    }
+  }
+
+  if (!windows_mode && keycode == ___T_L2) {
+    if (record->event.pressed && mac_option_held) {
+      if (!mac_app_switch_command_held) {
+        // Option は Tab と組み合わせるときだけ Command に置き換える。
+        unregister_code(KC_LALT);
+        register_code(KC_LGUI);
+        mac_app_switch_command_held = true;
+      }
+      register_code(KC_TAB);
+      mac_app_switch_tab_held = true;
+      return false;
+    }
+    if (!record->event.pressed && mac_app_switch_tab_held) {
+      unregister_code(KC_TAB);
+      mac_app_switch_tab_held = false;
+      return false;
+    }
+  }
+
   // 同じ走査で次のイベントが来ても、文字より先に IME を切り替える。
   // Esc の押下では保留を取り消し、英語への切り替えを一度だけ送る。
   if (keycode != KC_ESC || !record->event.pressed) {
@@ -217,6 +261,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
       if (record->event.pressed && windows_mode != (keycode == CT_WIN)) {
         // 切り替え前に押していた修飾キーが残らないようにする。
         clear_keyboard();
+        reset_mac_app_switch_state();
         windows_mode = keycode == CT_WIN;
         eeconfig_update_user(windows_mode);
       }

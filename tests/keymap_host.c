@@ -1,9 +1,12 @@
+#include <stdio.h>
+
 #include "qmk_host.h"
 
 layer_state_t layer_state;
 bool keymap_host_scrolling;
 // Keyball can restore an enabled Auto Mouse setting before the user hook runs.
 bool keymap_host_auto_mouse_enabled = true;
+static uint8_t host_mods;
 
 uint8_t get_highest_layer(layer_state_t state) {
     uint8_t highest = 0;
@@ -36,6 +39,26 @@ void set_auto_mouse_enable(bool enabled) { keymap_host_auto_mouse_enabled = enab
 uint32_t eeconfig_read_user(void) { return 0; }
 void eeconfig_update_user(uint32_t value) { (void)value; }
 void clear_keyboard(void) {}
+uint8_t get_mods(void) { return host_mods; }
+
+static void log_key_event(bool pressed, uint8_t code) {
+    const char *name = code == KC_LALT ? "OPT" :
+                       code == KC_LGUI ? "CMD" :
+                       code == KC_LSFT ? "SHIFT" :
+                       code == KC_TAB ? "TAB" : "OTHER";
+    printf("%s%s ", pressed ? "+" : "-", name);
+}
+
+void register_code(uint8_t code) {
+    log_key_event(true, code);
+    if (IS_MODIFIER_KEYCODE(code)) host_mods |= (uint8_t)(1u << (code & 0x07));
+}
+
+void unregister_code(uint8_t code) {
+    log_key_event(false, code);
+    if (IS_MODIFIER_KEYCODE(code)) host_mods &= (uint8_t)~(1u << (code & 0x07));
+}
+
 uint16_t keycode_at_keymap_location(uint8_t layer, uint8_t row, uint8_t col) {
     (void)layer;
     (void)row;

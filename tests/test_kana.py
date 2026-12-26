@@ -89,6 +89,37 @@ class KanaRunner(unittest.TestCase):
         self.assertEqual(result.stdout, expected)
 
 
+class ShortcutTests(KanaRunner):
+    def assert_shortcut_events(self, events, expected):
+        result = subprocess.run(
+            [self.binary, "--shortcuts", *events.split()],
+            capture_output=True, text=True, timeout=5
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), expected)
+
+    def test_mac_option_tab_holds_command_until_option_is_released(self):
+        self.assert_shortcut_events(
+            "+option +tab -tab -option",
+            "+OPT -OPT +CMD +TAB -TAB -CMD",
+        )
+
+    def test_mac_option_tab_can_cycle_multiple_apps(self):
+        self.assert_shortcut_events(
+            "+option +tab -tab +tab -tab -option",
+            "+OPT -OPT +CMD +TAB -TAB +TAB -TAB -CMD",
+        )
+
+    def test_mac_option_shift_tab_keeps_shift_for_reverse_switching(self):
+        self.assert_shortcut_events(
+            "+shift +option +tab -tab -option -shift",
+            "+SHIFT +OPT -OPT +CMD +TAB -TAB -CMD -SHIFT",
+        )
+
+    def test_mac_option_without_tab_remains_option(self):
+        self.assert_shortcut_events("+option -option", "+OPT -OPT")
+
+
 class KanaTests(KanaRunner):
     def test_single_kana_is_sent_on_release(self):
         for key, expected in enumerate(UNSHIFTED):
@@ -108,6 +139,17 @@ class KanaTests(KanaRunner):
                                  ("+17 +01 -17 -01 +01 -01", "riko")):
             with self.subTest(events=events):
                 self.assert_output(events, expected)
+
+    def test_kana_shift_works_in_both_press_and_release_orders(self):
+        for key, shift, expected in ((6, 12, "he"), (1, 17, "ri")):
+            for press_order in permutations((key, shift)):
+                for release_order in permutations((key, shift)):
+                    with self.subTest(press=press_order, release=release_order):
+                        self.assert_output(overlapped_events(press_order, release_order), expected)
+
+    def test_late_shift_does_not_change_emitted_kana_or_same_hand(self):
+        self.assert_output("+06 -06 +12 -12", "ma,")
+        self.assert_output("+01 +12 +06 -01 -06 -12", "kohe")
 
     def test_kana_shift_released_under_overlay(self):
         for events, expected in (
@@ -166,11 +208,11 @@ class KanaTests(KanaRunner):
                 with self.subTest(shift=shift, release=release_order):
                     self.assert_output(overlapped_events((shift, *keys), release_order), expected)
 
-    def test_unmatched_overlap_uses_shift_state_for_each_press(self):
+    def test_unmatched_overlap_uses_shift_for_pending_opposite_hand_keys(self):
         for events, expected in (
-            ("+06 +12 +15 -06 -15 -12", "maro"),
+            ("+06 +12 +15 -06 -15 -12", "hero"),
+            ("+06 +15 +12 -15 -06 -12", "hero"),
             ("+12 +06 +01 -06 -01 -12", "heko"),
-            ("+06 +12 -12 -06", "ma,"),
         ):
             with self.subTest(events=events):
                 self.assert_output(events, expected)
@@ -328,7 +370,10 @@ class KeymapTests(KanaRunner):
 
 
 def load_tests(loader, _tests, _pattern):
-    return unittest.TestSuite(loader.loadTestsFromTestCase(case) for case in (KanaTests, KeymapTests))
+    return unittest.TestSuite(
+        loader.loadTestsFromTestCase(case)
+        for case in (KanaTests, KeymapTests, ShortcutTests)
+    )
 
 
 if __name__ == "__main__":

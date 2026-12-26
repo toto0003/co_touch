@@ -2,12 +2,16 @@
 """Keyball39 のビルドと macOS からの書き込み。"""
 
 import argparse
+from contextlib import contextmanager
+import fcntl
+import json
 import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parent
@@ -44,7 +48,14 @@ def setup():
     print(f"セットアップ完了  {WORKSPACE}/kb")
 
 
-def build():
+@contextmanager
+def workspace_lock(name):
+    with (VENV / f".kb-{name}.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def build(snapshot=None):
     for link, source in keymap_links(QMK / "keyboards/keyball"):
         if link.resolve() != source:
             sys.exit(f"{link} のリンク先を確認し、必要なら ./kb setup を実行してください。")
@@ -53,13 +64,16 @@ def build():
 
     env = dict(os.environ, VIRTUAL_ENV=str(VENV), PATH=f"{VENV}/bin:{os.environ['PATH']}")
     make = shutil.which("gmake") or "make"
-    subprocess.run(
-        [make, "-j4", "SKIP_GIT=yes", "EXTRAFLAGS=", "keyball/keyball39:co_touch"],
-        cwd=QMK, env=env, check=True,
-    )
     firmware = QMK / "keyball_keyball39_co_touch.hex"
-    if not firmware.is_file() or not firmware.stat().st_size:
-        sys.exit("HEX が生成されませんでした。")
+    with workspace_lock("build"):
+        subprocess.run(
+            [make, "-j4", "SKIP_GIT=yes", "EXTRAFLAGS=", "keyball/keyball39:co_touch"],
+            cwd=QMK, env=env, check=True,
+        )
+        if not firmware.is_file() or not firmware.stat().st_size:
+            sys.exit("HEX が生成されませんでした。")
+        if snapshot is not None:
+            shutil.copyfile(firmware, snapshot)
     print(f"生成物  {firmware}", flush=True)
     return firmware
 
@@ -96,14 +110,104 @@ def wait_for_port(location):
     sys.exit("同じ USB ポートにブートローダーが見つかりません。書き込みを中止しました。")
 
 
+def flash(location):
+    with tempfile.TemporaryDirectory(prefix="kb-flash-") as directory:
+        firmware = Path(directory) / "keyball39.hex"
+        build(snapshot=firmware)
+        port = wait_for_port(location)
+        subprocess.run(
+            ["avrdude", "-p", "atmega32u4", "-c", "avr109", "-P", port,
+             "-b", "57600", "-D", "-U", f"flash:w:{firmware}:i"],
+            check=True,
+        )
+    print("書き込みと検証が完了しました。")
+
+
+def dev(background):
+    """Rex の同じセッションに開発タブを1つだけ用意する。"""
+    block = os.environ.get("REX_BLOCK")
+    if not block or not shutil.which("rex"):
+        sys.exit("Rex のターミナルで kb dev を実行してください。")
+    state = json.loads(subprocess.check_output(["rex", "window", "ls", "-s", block, "--json"]))
+    session = state["session_id"]
+
+    def rex(*args):
+        return subprocess.check_output(["rex", *args, "-s", session], text=True)
+
+    def create(*args):
+        result = rex(*args, "-c", str(ROOT), "--focus=false", "--json")
+        return json.loads(result)
+
+    def start(pane, command):
+        # ここで新規作成したシェルだけを初期化する。
+        rex("send", "-b", pane, "source ../.venv/bin/activate && " + command)
+        rex("send-key", "-b", pane, "enter")
+
+    window = next((w for w in state["windows"] if w["label"] == "co_touch"), None)
+    if window is None:
+        if not shutil.which("codex"):
+            sys.exit("Codex CLI が見つかりません。")
+        if (VENV / "bin/kb").resolve() != ROOT / "kb" or not (VENV / "bin/activate").is_file():
+            sys.exit("先に初回セットアップと ./kb setup を実行してください。")
+        window = create("window", "new", "co_touch")
+        main = window["block_ids"][0]
+        rex("block", "rename", main, "Main")
+        tools = create("split", "-b", main, "--split=right", "--ratio=42",
+                       "--label", "Tools")["block_ids"][0]
+        start(tools, "echo 'kb review  /  kb quick \"質問\"  /  kb build  /  kb check  /  kb flash'")
+        start(main, "./kb main")
+    if not background:
+        rex("window", "focus", window["window_id"])
+    print("Rex  co_touch")
+
+
+def codex_task(args):
+    if args.action == "main":
+        # モデルと推論レベルはこのリポジトリの .codex/config.toml で指定する。
+        cmd = ["codex", "--sandbox", "workspace-write", "--add-dir", str(QMK)]
+    else:
+        cmd = ["codex", "exec", "--sandbox", "read-only", "--ephemeral"]
+        if args.action == "quick":
+            cmd += ["--model", "gpt-6-luna", "--effort", "low",
+                    "co_touch の調査担当です。編集せず、日本語で簡潔に答えてください。\n" + args.question]
+        else:
+            cmd += ["review", "--model", "gpt-6.3-astra", "--effort", "high"]
+            if args.commit:
+                cmd += ["--commit", args.commit]
+            elif args.base:
+                cmd += ["--base", args.base]
+            elif subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT):
+                cmd += ["--uncommitted"]
+            else:
+                print("未コミットの変更はありません。直近のコミットは kb review --commit HEAD で確認できます。")
+                return
+    subprocess.run(cmd, cwd=ROOT, check=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["setup", "build", "check", "flash"],
-                        help="リンク作成 / ビルド / USB 接続確認 / ビルドして書き込み")
+    commands = parser.add_subparsers(dest="action", metavar="command")
+    commands.add_parser("setup", help="QMK と kb のリンク作成")
+    commands.add_parser("build", help="ビルド")
+    commands.add_parser("check", help="USB 接続確認")
+    commands.add_parser("flash", help="ビルドして実機へ書き込み")
+    layout = commands.add_parser("dev", help="Rex の co_touch タブを開く")
+    layout.add_argument("--background", action="store_true", help="現在のタブを表示したままにする")
+    commands.add_parser("main", help="Sol で実装用の Codex を起動")
+    review = commands.add_parser("review", help="Astra で未コミットの変更をレビュー")
+    target = review.add_mutually_exclusive_group()
+    target.add_argument("--commit", metavar="REV", help="指定コミットをレビュー")
+    target.add_argument("--base", metavar="BRANCH", help="指定ブランチとの差分をレビュー")
+    quick = commands.add_parser("quick", help="Luna で調査・要約")
+    quick.add_argument("question", metavar="質問")
     if len(sys.argv) == 1:
         parser.print_help()
         return
     args = parser.parse_args()
+    if args.action == "dev":
+        return dev(args.background)
+    if args.action in ("main", "review", "quick"):
+        return codex_task(args)
     if args.action == "setup":
         setup()
         return
@@ -118,17 +222,7 @@ def main():
     if args.action == "check":
         return
 
-    firmware = build()
-    image = firmware.read_bytes()
-    port = wait_for_port(location)
-    if firmware.read_bytes() != image:
-        sys.exit("待機中に HEX が変更されたため、書き込みを中止しました。")
-    subprocess.run(
-        ["avrdude", "-p", "atmega32u4", "-c", "avr109", "-P", port,
-         "-b", "57600", "-D", "-U", f"flash:w:{firmware}:i"],
-        check=True,
-    )
-    print("書き込みと検証が完了しました。")
+    flash(location)
 
 
 if __name__ == "__main__":
