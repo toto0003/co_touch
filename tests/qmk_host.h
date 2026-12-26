@@ -34,6 +34,8 @@ typedef struct {
 extern layer_state_t layer_state;
 extern bool keymap_host_scrolling;
 extern bool keymap_host_auto_mouse_enabled;
+extern bool keymap_host_windows_mode;
+extern uint16_t keymap_host_lookup_code;
 layer_state_t layer_state_set_user(layer_state_t state);
 uint8_t get_highest_layer(layer_state_t state);
 bool layer_state_is(uint8_t layer);
@@ -44,6 +46,7 @@ void keyball_set_scroll_mode(bool enabled);
 void set_auto_mouse_enable(bool enabled);
 void keyboard_post_init_user(void);
 uint16_t keycode_at_keymap_location(uint8_t layer, uint8_t row, uint8_t col);
+uint16_t keymap_key_to_keycode(uint8_t layer, keypos_t key);
 uint32_t eeconfig_read_user(void);
 void eeconfig_update_user(uint32_t value);
 void clear_keyboard(void);

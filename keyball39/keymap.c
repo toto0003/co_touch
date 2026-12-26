@@ -40,8 +40,8 @@ enum keymap_layers {
 #define   ___T_R1   LT(_SYM_, KC_BSPC)
 #define   ___T_R2   SFT_T(KC_ENT)
 #define   ___T_R3   KC_LALT
-#define   ___COMM   CTL_T(KC_COMM)
-#define   ___DOT_   CTL_T(KC_DOT)
+#define   ___COMM   KC_COMM         // 試用中は長押し Ctrl を外す
+#define   ___DOT_   KC_DOT          // 試用中は長押し修飾を外す
 #define   ___SENT   S(KC_ENT)       // Shift + Enter
 #define   ___CENT   C(KC_ENT)       // Ctrl + Enter
 #define   ___INCR   C(KC_S)         // 加算
@@ -138,8 +138,12 @@ uint16_t keymap_key_to_keycode(uint8_t layer, keypos_t key) {
     return code == JP_BSLS ? LOPT(JP_YEN) : code;
   }
 
+  // Windows の F8 割当てを Mac の範囲指定スクリーンショットに合わせる。
+  if (layer == _CMD_ && code == KC_F8) {
+    return G(S(KC_4));
+  }
+
   switch (code) {
-    case ___DOT_: return CMD_T(KC_DOT);
     case ___EXPL: return G(KC_SPC);      // Spotlight
     case ___LOCK: return C(G(KC_Q));     // 画面ロック
     case ___NEXT: return C(S(KC_TAB));   // Ctrl+PageUp の位置

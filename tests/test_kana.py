@@ -119,6 +119,16 @@ class ShortcutTests(KanaRunner):
     def test_mac_option_without_tab_remains_option(self):
         self.assert_shortcut_events("+option -option", "+OPT -OPT")
 
+    def test_cmd_layer_f8_is_mac_screenshot_and_stays_f8_on_windows(self):
+        for mode in ("mac", "windows"):
+            with self.subTest(mode=mode):
+                result = subprocess.run(
+                    [self.binary, "--translate-f8", mode],
+                    capture_output=True, text=True, timeout=5
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.strip(), "ok")
+
 
 class KanaTests(KanaRunner):
     def test_single_kana_is_sent_on_release(self):

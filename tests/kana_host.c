@@ -43,6 +43,16 @@ void send_string(const char *text) {
 }
 
 int main(int argc, char **argv) {
+    if (argc == 3 && strcmp(argv[1], "--translate-f8") == 0) {
+        keymap_host_windows_mode = strcmp(argv[2], "windows") == 0;
+        keymap_host_lookup_code = KC_F8;
+        keyboard_post_init_user();
+        uint16_t translated = keymap_key_to_keycode(4, (keypos_t){0, 0}); // CMD
+        bool correct = keymap_host_windows_mode ? translated == KC_F8 : translated == G(S(KC_4));
+        puts(correct ? "ok" : "incorrect");
+        return correct ? EXIT_SUCCESS : EXIT_FAILURE;
+    }
+
     // Keymap mode exercises the real hooks with mocked QMK layer transitions.
     bool shortcuts_mode = argc > 1 && strcmp(argv[1], "--shortcuts") == 0;
     bool keymap_mode = shortcuts_mode || (argc > 1 && strcmp(argv[1], "--keymap") == 0);
