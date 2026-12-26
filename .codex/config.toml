@@ -4,3 +4,11 @@ review_model = "gpt-6.3-astra"
 
 [tui]
 status_line = ["model-with-reasoning", "current-dir", "thread-name", "five-hour-limit", "weekly-limit"]
+
+# このリポジトリでの GitHub fetch／push 用。ネットワーク先を GitHub に限定する。
+[sandbox_workspace_write]
+network_access = true
+
+[features.network_proxy]
+enabled = true
+domains = { "github.com" = "allow", "api.github.com" = "allow" }
